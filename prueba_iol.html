@@ -128,7 +128,7 @@ async function pedir(ruta, opciones = {}) {
   try {
     const resp = await fetch(API + ruta, { ...opciones, headers: { ...(opciones.headers || {}), ...(TOKEN ? { Authorization: 'Bearer ' + TOKEN } : {}) } });
     r.status = resp.status; r.ok = resp.ok; r.texto = await resp.text();
-    try { r.json = JSON.parse(r.texto); } catch (e) { /* no era JSON */ }
+    try { r.json = JSON.parse(r.texto); if (r.json && r.json.meta && 'data' in r.json && r.ok && ruta !== '/auth/token') r.json = r.json.data; } catch (e) { /* no era JSON */ }   // (1/12) sobre {meta, data, error}
   } catch (e) {
     r.cors = true; r.texto = String(e);                  // «Failed to fetch» = el navegador bloqueó la respuesta (CORS) o no hay red
   }
@@ -176,7 +176,9 @@ async function probar() {
       intentos.join(' || ') + (dosFactor ? ' · PARECE 2FA' : ''));
     return;
   }
-  TOKEN = r.json && r.json.access_token; REFRESH = r.json && r.json.refresh_token;
+  // (1/12) La API nueva responde con un «sobre» { meta, data, error }: el permiso viene dentro de data
+  const tk = r.json && (r.json.data || r.json);
+  TOKEN = tk && tk.access_token; REFRESH = tk && tk.refresh_token; r.json = tk || r.json;
   paso('1 · Ingreso (token)', 'ok', `Aceptado (como ${formato}). Vence en ${r.json.expires_in || '?'} s. ${REFRESH ? 'Trajo permiso para renovar.' : 'Sin permiso para renovar.'} No pidió segundo factor.`,
     `OK · formato ${formato} · expires_in ${r.json.expires_in} · refresh ${REFRESH ? 'sí' : 'no'} · campos ${JSON.stringify(Object.keys(r.json))}`);
 
@@ -227,7 +229,8 @@ async function probar() {
   if (REFRESH) {
     r = await pedir('/auth/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: REFRESH }) });
     if (!r.ok && !r.cors) r = await pedir('/auth/token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ grant_type: 'refresh_token', refresh_token: REFRESH }) });
-    if (r.ok && r.json && r.json.access_token) { TOKEN = r.json.access_token; REFRESH = r.json.refresh_token || REFRESH; paso('9 · Renovar sesión', 'ok', 'Funciona: la app puede renovar sola cada 15 minutos.', 'OK'); }
+    const rj = r.json && (r.json.data || r.json);
+    if (r.ok && rj && rj.access_token) { TOKEN = rj.access_token; REFRESH = rj.refresh_token || REFRESH; paso('9 · Renovar sesión', 'ok', 'Funciona: la app puede renovar sola cada 15 minutos.', 'OK'); }
     else paso('9 · Renovar sesión', 'error', `HTTP ${r.status} ${r.texto.slice(0, 160)}`);
   }
 
