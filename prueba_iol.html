@@ -260,7 +260,10 @@ async function probarHuella() {
        manda «ping» cada 15 s y cuenta mensajes durante 60 s. Después cierra.
    ═══════════════════════════════════════════════════════════════════════════ */
 function probarVivo(simbolo) {
-  const n = { B: 0, T: 0, Q: 0 }, ultimo = {};
+  const n = { B: 0, T: 0, Q: 0 }, ultimo = {}, otros = [], porSim = {};
+  // (1/12) Además del activo elegido, activos con mucho movimiento (por si el elegido no opera en esos 60 s).
+  //        El libro (order_book) admite 1 activo por conexión: va el elegido.
+  const extra = ['AL30|BCBA|T1', 'AL30D|BCBA|T1', 'GGAL|BCBA|T1', 'GD30D|BCBA|T1'].filter(x => x !== simbolo);
   let ws, pinger, autent = false;
   $('wsEstado').textContent = 'conectando…';
   try { ws = new WebSocket(WSS); } catch (e) { paso('11 · Canal en vivo', 'error', 'No se pudo abrir: ' + e.message); return; }
@@ -271,22 +274,24 @@ function probarVivo(simbolo) {
     const tot = n.B + n.T + n.Q;
     paso('11 · Canal en vivo (' + simbolo + ')', !autent ? 'error' : tot ? 'ok' : 'aviso',
       !autent ? 'No se autenticó: ' + motivo : tot ? `Libro ${n.B} · Operaciones ${n.T} · Puntas ${n.Q} mensajes en 60 s.` : 'Conectó pero no llegaron datos (¿mercado cerrado o activo sin movimiento?).',
-      `auth ${autent ? 'OK' : 'NO'} · B ${n.B} · T ${n.T} · Q ${n.Q} · motivo ${motivo} · ejemplos ${JSON.stringify(ultimo).slice(0, 900)}`);
+      `auth ${autent ? 'OK' : 'NO'} · B ${n.B} · T ${n.T} · Q ${n.Q} · por activo ${JSON.stringify(porSim)} · respuestas ${JSON.stringify(otros).slice(0, 400)} · motivo ${motivo} · ejemplos ${JSON.stringify(ultimo).slice(0, 900)}`);
   }
   ws.onopen = () => { $('wsEstado').textContent = 'conectado · autenticando…'; ws.send(JSON.stringify({ action: 'auth_token', token: TOKEN })); };
   ws.onmessage = ev => {
     let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
     if (m.type === 'Success' && /Connected/i.test(m.msg) && !autent) {
       autent = true; $('wsEstado').textContent = 'en vivo ●';
-      ws.send(JSON.stringify({ action: 'subscribe', trades: [simbolo], quotes: [simbolo], order_book: [simbolo] }));
+      ws.send(JSON.stringify({ action: 'subscribe', trades: [simbolo].concat(extra), quotes: [simbolo].concat(extra), order_book: [simbolo] }));
       pinger = setInterval(() => ws.send(JSON.stringify({ action: 'ping' })), 15000);     // si no, el servidor corta
       return;
     }
     if (m.type === 'B' || m.type === 'T' || m.type === 'Q') {
       n[m.type]++; ultimo[m.type] = m.msg;
+      const sk = (m.msg && m.msg.S) || '?'; porSim[sk] = (porSim[sk] || 0) + 1;
       $('n' + m.type).textContent = n[m.type];
       $('wsMsg').textContent = Object.keys(ultimo).map(k => k + ': ' + JSON.stringify(ultimo[k])).join('\n\n');
     } else if (m.code && m.code >= 400) { ultimo.error = m; cerrar('error ' + m.code + ' ' + (m.msg || '')); }
+    else if (otros.length < 6) otros.push(m);                         // respuestas del servidor (suscripción, pong…)
   };
   ws.onerror = () => { if (!autent) cerrar('error de conexión (¿bloqueado por el navegador o la red?)'); };
   ws.onclose = ev => { if ($('wsEstado').textContent.indexOf('cerrado') < 0) cerrar('el servidor cerró (código ' + ev.code + ')'); };
