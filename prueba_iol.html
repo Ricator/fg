@@ -158,18 +158,22 @@ async function probar() {
   let r = await pedir('/auth/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ grant_type: 'password', username: usu, password: cla }) });
   let formato = 'formulario';
+  // (1/12) Se guarda el detalle de CADA intento, para ver qué contestó IOL (los mensajes de error no traen datos tuyos)
+  const det = x => `HTTP ${x.status} · ${(x.texto || '').replace(/"(access_token|refresh_token)"\s*:\s*"[^"]*"/g, '"$1":"…"').slice(0, 300)}`;
+  const intentos = ['formulario → ' + det(r)];
   if (!r.cors && !r.ok) {
     const r2 = await pedir('/auth/token', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ grant_type: 'password', username: usu, password: cla }) });
+    intentos.push('JSON → ' + det(r2));
     if (r2.ok || r2.cors) { r = r2; formato = 'JSON'; }
   }
   $('cla').value = '';                                       // la contraseña se borra del campo enseguida
-  if (r.cors) { paso('1 · Ingreso (token)', 'error', 'El navegador bloqueó la respuesta (CORS) o no hay conexión. Para una app web va a hacer falta un intermediario chico (Cloudflare Worker). Probá también desde GitHub Pages.', 'BLOQUEADO (CORS o red): ' + r.texto); return; }
+  if (r.cors) { paso('1 · Ingreso (token)', 'error', 'El navegador bloqueó la respuesta (CORS) o no hay conexión.', 'BLOQUEADO (CORS o red): ' + r.texto); return; }
   if (!r.ok) {
-    const msg = (r.json && (r.json.error_description || r.json.message || r.json.error)) || r.texto.slice(0, 160);
-    const dosFactor = /2fa|factor|otp|c[oó]digo|token.*(sms|mail)|mfa/i.test(r.texto);
-    paso('1 · Ingreso (token)', 'error', `IOL respondió ${r.status}: ${msg}${dosFactor ? '<br>👉 Parece pedir el segundo factor: anotalo para el diseño.' : ''}`,
-      `HTTP ${r.status} · ${msg}${dosFactor ? ' · PARECE 2FA' : ''}`);
+    const dosFactor = /2fa|factor|otp|c[oó]digo|verif|mfa/i.test(intentos.join(' '));
+    paso('1 · Ingreso (token)', 'error', 'IOL no aceptó el ingreso. Lo que contestó en cada intento:<pre>' + intentos.join('\n').replace(/</g, '&lt;') + '</pre>' +
+      (dosFactor ? '👉 Parece pedir el segundo factor.' : 'Revisá usuario y contraseña (los mismos de la web de IOL; el usuario suele ser el mail o el nombre de usuario).'),
+      intentos.join(' || ') + (dosFactor ? ' · PARECE 2FA' : ''));
     return;
   }
   TOKEN = r.json && r.json.access_token; REFRESH = r.json && r.json.refresh_token;
