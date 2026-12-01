@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prueba técnica · API nueva de IOL (solo lectura)</title>
+<!--
+  ════════════════════════════════════════════════════════════════════════════
+   PRUEBA TÉCNICA · API NUEVA DE IOL · SOLO LECTURA
+  ════════════════════════════════════════════════════════════════════════════
+   Qué hace: prueba, paso a paso, si una página web puede hablar directo con la API nueva de IOL
+   (api.iolinversiones.com y el canal en vivo wss://stream-marketdata.invertironline.com).
+   Cada paso queda en verde ✅, amarillo ⚠ o rojo ❌ con el motivo.
+
+   SEGURIDAD
+    · NO tiene ningún pedido para cargar ni cancelar órdenes: no puede operar.
+    · La contraseña se usa una sola vez para pedir el permiso (token) y se borra del campo.
+      No se guarda en el navegador, ni en el archivo, ni se manda a ningún otro lado que no sea IOL.
+    · El permiso queda solo en la memoria de esta pestaña: al cerrarla, desaparece.
+    · Los montos de tu cuenta se muestran OCULTOS por defecto (••••). El «Informe para Claude»
+      no incluye montos ni el token: solo qué funcionó, códigos de error y nombres de campos.
+
+   CÓMO USARLA
+    1. Abrí este archivo en Chrome (PC o celular), idealmente en horario de mercado (11 a 17 h)
+       para que el canal en vivo traiga datos.
+    2. Usuario y contraseña de IOL → «Probar todo».
+    3. Al terminar, «Copiar informe» y pegámelo en el chat.
+   Si el paso 1 da «bloqueado por el navegador» (CORS), probala también subida a tu GitHub Pages
+   (por ejemplo como prueba_iol.html en el repositorio de tu PWA de gastos): el resultado puede cambiar.
+  ════════════════════════════════════════════════════════════════════════════
+-->
+<style>
+  :root{ --bg:#0d1620; --card:#152331; --card2:#1b2c3d; --tinta:#e8eef4; --gris:#8da0b2; --linea:#24384b;
+         --verde:#2fbf7a; --rojo:#ef6b55; --ambar:#f2b25a; --azul:#5aa9ec; }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--tinta);font-family:system-ui,-apple-system,Segoe UI,sans-serif;font-size:14px}
+  .app{max-width:760px;margin:0 auto;padding:16px}
+  h1{font-size:19px;margin:0 0 4px}.sub{color:var(--gris);font-size:12.5px;margin-bottom:14px;line-height:1.5}
+  .card{background:var(--card);border-radius:16px;padding:14px;margin-bottom:12px}
+  label{display:block;font-size:11.5px;color:var(--gris);font-weight:700;margin:0 0 4px}
+  input{width:100%;padding:11px;border-radius:10px;border:1px solid var(--linea);background:var(--card2);color:var(--tinta);font-size:15px;margin-bottom:10px}
+  .dos{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  button{border:0;border-radius:10px;padding:12px 14px;font-weight:800;font-size:14px;cursor:pointer}
+  .prim{background:var(--azul);color:#fff;width:100%}.sec{background:var(--card2);color:var(--tinta);border:1px solid var(--linea)}
+  .paso{display:grid;grid-template-columns:26px 1fr;gap:8px;padding:9px 0;border-bottom:1px solid var(--linea)}
+  .paso:last-child{border-bottom:0}.ic{font-size:16px}.paso b{display:block}.paso .det{color:var(--gris);font-size:12.5px;margin-top:2px;word-break:break-word}
+  pre{background:var(--card2);border-radius:10px;padding:10px;font-size:11.5px;overflow:auto;max-height:220px;white-space:pre-wrap;word-break:break-all}
+  .fila{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .chk{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--gris);margin:4px 0 10px}
+  .chk input{width:auto;margin:0}
+  .vivo{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}
+  .vivo div{background:var(--card2);border-radius:10px;padding:8px}.vivo small{display:block;color:var(--gris);font-size:10.5px;font-weight:700}
+  .vivo b{font-size:18px;font-family:ui-monospace,Consolas,monospace}
+</style>
+</head>
+<body>
+<div class="app">
+  <h1>Prueba técnica · API nueva de IOL</h1>
+  <div class="sub">Solo lectura: esta página <b>no puede cargar ni cancelar órdenes</b>. La contraseña no se guarda. Ideal en horario de mercado (11 a 17 h).</div>
+
+  <!-- ═════ Datos de ingreso ═════ -->
+  <div class="card">
+    <div class="dos">
+      <div><label>Usuario de IOL</label><input id="usu" autocomplete="username"></div>
+      <div><label>Contraseña</label><input id="cla" type="password" autocomplete="current-password"></div>
+    </div>
+    <div class="dos">
+      <div><label>Activo para probar (ticker)</label><input id="sim" value="TLCTD"></div>
+      <div><label>Mercado · plazo</label><input id="mer" value="BCBA · T1"></div>
+    </div>
+    <label class="chk"><input type="checkbox" id="mostrar"> Mostrar mis montos en pantalla (no van al informe)</label>
+    <button class="prim" id="bProbar">Probar todo</button>
+  </div>
+
+  <!-- ═════ Resultado paso a paso ═════ -->
+  <div class="card"><div id="pasos"><div class="sub" style="margin:0">Todavía no se probó nada.</div></div></div>
+
+  <!-- ═════ Canal en vivo ═════ -->
+  <div class="card">
+    <div class="fila" style="justify-content:space-between;margin-bottom:8px"><b>Canal en vivo (60 segundos)</b><span id="wsEstado" class="sub" style="margin:0">—</span></div>
+    <div class="vivo"><div><small>LIBRO (B)</small><b id="nB">0</b></div><div><small>OPERACIONES (T)</small><b id="nT">0</b></div><div><small>PUNTAS (Q)</small><b id="nQ">0</b></div></div>
+    <label style="margin-top:10px">Último mensaje de cada tipo (datos de mercado, públicos)</label>
+    <pre id="wsMsg">—</pre>
+  </div>
+
+  <!-- ═════ Informe ═════ -->
+  <div class="card">
+    <div class="fila" style="justify-content:space-between;margin-bottom:8px"><b>Informe para Claude (sin montos ni token)</b><button class="sec" id="bCopiar">Copiar informe</button></div>
+    <pre id="informe">—</pre>
+  </div>
+</div>
+
+<script>
+/* ═══════════════════════════════════════════════════════════════════════════
+   0 · CONFIGURACIÓN Y AYUDAS
+   ═══════════════════════════════════════════════════════════════════════════ */
+const API = 'https://api.iolinversiones.com';                 // REST de la API nueva
+const WSS = 'wss://stream-marketdata.invertironline.com';      // canal en vivo
+const $ = id => document.getElementById(id);
+let TOKEN = null, REFRESH = null;                              // SOLO en memoria (se pierden al cerrar la pestaña)
+const INF = [];                                                // líneas del informe (sin montos ni token)
+
+/* Agrega un paso a la pantalla y al informe. estado: ok · aviso · error · info */
+function paso(nombre, estado, detalle, paraInforme) {
+  const ic = { ok: '✅', aviso: '⚠️', error: '❌', info: 'ℹ️' }[estado];
+  if (INF.length === 0) $('pasos').innerHTML = '';
+  $('pasos').insertAdjacentHTML('beforeend', `<div class="paso"><span class="ic">${ic}</span><div><b>${nombre}</b><div class="det">${detalle || ''}</div></div></div>`);
+  INF.push(`${ic} ${nombre}: ${paraInforme !== undefined ? paraInforme : (detalle || '').replace(/<[^>]+>/g, '')}`);
+  $('informe').textContent = INF.join('\n');
+}
+
+/* Oculta un número salvo que el usuario tilde «Mostrar mis montos» */
+const monto = x => $('mostrar').checked ? Number(x).toLocaleString('es-AR', { maximumFractionDigits: 2 }) : '••••';
+
+/* Lista los NOMBRES de los campos de un objeto (para el informe: estructura, no contenido) */
+function campos(o, prof = 0) {
+  if (o === null || typeof o !== 'object' || prof > 2) return typeof o;
+  if (Array.isArray(o)) return o.length ? `[${o.length}× ${JSON.stringify(campos(o[0], prof + 1))}]` : '[]';
+  const r = {}; Object.keys(o).slice(0, 25).forEach(k => r[k] = campos(o[k], prof + 1)); return r;
+}
+
+/* Un pedido a la API con el token. Distingue el bloqueo del navegador (CORS) de un error de IOL. */
+async function pedir(ruta, opciones = {}) {
+  const r = { ok: false, status: 0, cors: false, json: null, texto: '' };
+  try {
+    const resp = await fetch(API + ruta, { ...opciones, headers: { ...(opciones.headers || {}), ...(TOKEN ? { Authorization: 'Bearer ' + TOKEN } : {}) } });
+    r.status = resp.status; r.ok = resp.ok; r.texto = await resp.text();
+    try { r.json = JSON.parse(r.texto); } catch (e) { /* no era JSON */ }
+  } catch (e) {
+    r.cors = true; r.texto = String(e);                  // «Failed to fetch» = el navegador bloqueó la respuesta (CORS) o no hay red
+  }
+  return r;
+}
+const fecha = d => d.toISOString().slice(0, 10);          // yyyy-MM-dd
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   1 · PROBAR TODO (en orden; si falla el ingreso, se detiene)
+   ═══════════════════════════════════════════════════════════════════════════ */
+$('bProbar').onclick = async () => {
+  INF.length = 0; $('pasos').innerHTML = '';
+  $('bProbar').disabled = true; $('bProbar').textContent = 'Probando…';
+  INF.push('Prueba IOL · ' + new Date().toLocaleString('es-AR') + ' · ' + (location.protocol === 'file:' ? 'archivo local' : location.host) + ' · ' + navigator.userAgent.replace(/^.*\) /, ''));
+  try { await probar(); } finally { $('bProbar').disabled = false; $('bProbar').textContent = 'Probar todo'; }
+};
+
+async function probar() {
+  const usu = $('usu').value.trim(), cla = $('cla').value;
+  const sim = $('sim').value.trim().toUpperCase(), [mer, plazo] = $('mer').value.split('·').map(x => x.trim().toUpperCase());
+  if (!usu || !cla) { paso('Ingreso', 'error', 'Faltan usuario o contraseña.'); return; }
+
+  // ── 1) Pedir el permiso (token). Probamos primero como formulario y, si no, como JSON (la doc no dice cuál). ──
+  let r = await pedir('/auth/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'password', username: usu, password: cla }) });
+  let formato = 'formulario';
+  if (!r.cors && !r.ok) {
+    const r2 = await pedir('/auth/token', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ grant_type: 'password', username: usu, password: cla }) });
+    if (r2.ok || r2.cors) { r = r2; formato = 'JSON'; }
+  }
+  $('cla').value = '';                                       // la contraseña se borra del campo enseguida
+  if (r.cors) { paso('1 · Ingreso (token)', 'error', 'El navegador bloqueó la respuesta (CORS) o no hay conexión. Para una app web va a hacer falta un intermediario chico (Cloudflare Worker). Probá también desde GitHub Pages.', 'BLOQUEADO (CORS o red): ' + r.texto); return; }
+  if (!r.ok) {
+    const msg = (r.json && (r.json.error_description || r.json.message || r.json.error)) || r.texto.slice(0, 160);
+    const dosFactor = /2fa|factor|otp|c[oó]digo|token.*(sms|mail)|mfa/i.test(r.texto);
+    paso('1 · Ingreso (token)', 'error', `IOL respondió ${r.status}: ${msg}${dosFactor ? '<br>👉 Parece pedir el segundo factor: anotalo para el diseño.' : ''}`,
+      `HTTP ${r.status} · ${msg}${dosFactor ? ' · PARECE 2FA' : ''}`);
+    return;
+  }
+  TOKEN = r.json && r.json.access_token; REFRESH = r.json && r.json.refresh_token;
+  paso('1 · Ingreso (token)', 'ok', `Aceptado (como ${formato}). Vence en ${r.json.expires_in || '?'} s. ${REFRESH ? 'Trajo permiso para renovar.' : 'Sin permiso para renovar.'} No pidió segundo factor.`,
+    `OK · formato ${formato} · expires_in ${r.json.expires_in} · refresh ${REFRESH ? 'sí' : 'no'} · campos ${JSON.stringify(Object.keys(r.json))}`);
+
+  // ── 2) Saldos por moneda (AR) ──
+  r = await pedir('/broker/accounts/AR/balances');
+  if (r.ok) {
+    const j = r.json, txt = JSON.stringify(j);
+    paso('2 · Saldos (cuenta AR)', 'ok', `Llegaron. ${$('mostrar').checked ? '<pre>' + txt.slice(0, 600) + '</pre>' : 'Montos ocultos (tildá «Mostrar» para verlos).'}`, 'OK · estructura ' + JSON.stringify(campos(j)));
+  } else paso('2 · Saldos (cuenta AR)', 'error', `HTTP ${r.status} ${r.cors ? '(CORS)' : ''} ${r.texto.slice(0, 160)}`);
+
+  // ── 3) Saldos cuenta EE.UU. ──
+  r = await pedir('/broker/accounts/US/balances');
+  paso('3 · Saldos (cuenta EE.UU.)', r.ok ? 'ok' : 'aviso', r.ok ? 'Llegaron (montos ocultos).' : `HTTP ${r.status} ${r.texto.slice(0, 120)}`, r.ok ? 'OK · estructura ' + JSON.stringify(campos(r.json)) : `HTTP ${r.status} ${r.texto.slice(0, 120)}`);
+
+  // ── 4) Posiciones (tenencia con costo) ──
+  r = await pedir('/broker/accounts/AR/positions?valuation_currency=MEP');
+  if (r.ok) {
+    const L = Array.isArray(r.json) ? r.json : (r.json && (r.json.positions || r.json.data || r.json.items)) || [];
+    paso('4 · Posiciones', 'ok', `${L.length || '?'} activos. ${$('mostrar').checked && L[0] ? 'Ejemplo: <pre>' + JSON.stringify(L[0], null, 1).slice(0, 500) + '</pre>' : ''}`, `OK · ${L.length} activos · estructura ${JSON.stringify(campos(L.length ? L[0] : r.json))}`);
+  } else paso('4 · Posiciones', 'error', `HTTP ${r.status} ${r.texto.slice(0, 160)}`);
+
+  // ── 5) Cotización del activo ──
+  r = await pedir(`/broker/market-data/${encodeURIComponent(sim)}/quote?market=${mer}&term=${plazo}`);
+  if (r.ok) paso(`5 · Cotización ${sim} ${plazo}`, 'ok', '<pre>' + JSON.stringify(r.json, null, 1).slice(0, 700) + '</pre>', 'OK · ' + JSON.stringify(r.json).slice(0, 600));
+  else paso(`5 · Cotización ${sim} ${plazo}`, 'error', `HTTP ${r.status} ${r.texto.slice(0, 200)}`);
+
+  // ── 6) Libro de órdenes por REST (cuántas puntas trae) ──
+  r = await pedir(`/broker/market-data/${encodeURIComponent(sim)}/depth?market=${mer}&term=${plazo}`);
+  if (r.ok) { const b = (r.json && (r.json.bids || [])).length, a = (r.json && (r.json.asks || [])).length;
+    paso('6 · Libro (REST)', 'ok', `${b} puntas de compra · ${a} de venta`, `OK · bids ${b} · asks ${a} · ${JSON.stringify(r.json).slice(0, 400)}`); }
+  else paso('6 · Libro (REST)', 'error', `HTTP ${r.status} ${r.texto.slice(0, 200)}`);
+
+  // ── 7) Velas diarias de los últimos 365 días (para el gráfico histórico) ──
+  const hoy = new Date(), desde = new Date(hoy.getTime() - 365 * 864e5);
+  r = await pedir(`/broker/market-data/${encodeURIComponent(sim)}/bars?market=${mer}&from=${encodeURIComponent(fecha(desde) + ' 00:00:00')}&to=${encodeURIComponent(fecha(hoy) + ' 23:59:59')}`);
+  if (r.ok) { const L = Array.isArray(r.json) ? r.json : (r.json && (r.json.bars || r.json.data)) || [];
+    paso('7 · Velas diarias (365 días)', L.length ? 'ok' : 'aviso', `${L.length} velas${L.length ? ' · primera ' + (L[0].datetime || L[0].timestamp || '?') : ''}`, `OK · ${L.length} velas · ${JSON.stringify(L[0] || r.json).slice(0, 300)}`); }
+  else paso('7 · Velas diarias (365 días)', 'error', `HTTP ${r.status} ${r.texto.slice(0, 200)}`);
+
+  // ── 8) Mis operaciones de los últimos 90 días (para estados de órdenes e historial) ──
+  r = await pedir(`/broker/accounts/activities/operations?start_date=${fecha(new Date(hoy.getTime() - 90 * 864e5))}&end_date=${fecha(hoy)}`);
+  if (r.ok) { const L = Array.isArray(r.json) ? r.json : (r.json && (r.json.operations || r.json.data || r.json.items)) || [];
+    const estados = [...new Set(L.map(o => o.status || o.state).filter(Boolean))];
+    paso('8 · Mis operaciones (90 días)', 'ok', `${L.length} operaciones · estados que aparecen: ${estados.join(', ') || '—'}`, `OK · ${L.length} ops · estados ${JSON.stringify(estados)} · estructura ${JSON.stringify(campos(L[0] || r.json))}`); }
+  else paso('8 · Mis operaciones (90 días)', 'error', `HTTP ${r.status} ${r.texto.slice(0, 200)}`);
+
+  // ── 9) Renovar el permiso con el refresh (lo que permite «mantener sesión») ──
+  if (REFRESH) {
+    r = await pedir('/auth/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: REFRESH }) });
+    if (!r.ok && !r.cors) r = await pedir('/auth/token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ grant_type: 'refresh_token', refresh_token: REFRESH }) });
+    if (r.ok && r.json && r.json.access_token) { TOKEN = r.json.access_token; REFRESH = r.json.refresh_token || REFRESH; paso('9 · Renovar sesión', 'ok', 'Funciona: la app puede renovar sola cada 15 minutos.', 'OK'); }
+    else paso('9 · Renovar sesión', 'error', `HTTP ${r.status} ${r.texto.slice(0, 160)}`);
+  }
+
+  // ── 10) Huella en este navegador (solo se consulta si existe; no registra nada) ──
+  await probarHuella();
+
+  // ── 11) Canal en vivo, 60 segundos ──
+  probarVivo(`${sim}|${mer}|${plazo}`);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   2 · HUELLA: ¿el navegador tiene lector biométrico y la extensión para «abrir» datos con la huella (PRF)?
+   ═══════════════════════════════════════════════════════════════════════════ */
+async function probarHuella() {
+  try {
+    const hay = window.PublicKeyCredential && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+    let prf = 'desconocido';
+    if (PublicKeyCredential && PublicKeyCredential.getClientCapabilities) {
+      const c = await PublicKeyCredential.getClientCapabilities(); prf = c['extension:prf'] ? 'sí' : 'no';
+    }
+    paso('10 · Huella / biometría', hay ? 'ok' : 'aviso', hay ? `Hay lector disponible. PRF (abrir la sesión directamente con la huella): ${prf}.` : 'Este navegador o equipo no ofrece huella: se usaría el PIN.', `lector ${hay ? 'sí' : 'no'} · PRF ${prf}`);
+  } catch (e) { paso('10 · Huella / biometría', 'aviso', 'No se pudo consultar: ' + e.message); }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   3 · CANAL EN VIVO: conecta, se autentica con el token, se suscribe a libro + operaciones + puntas,
+       manda «ping» cada 15 s y cuenta mensajes durante 60 s. Después cierra.
+   ═══════════════════════════════════════════════════════════════════════════ */
+function probarVivo(simbolo) {
+  const n = { B: 0, T: 0, Q: 0 }, ultimo = {};
+  let ws, pinger, autent = false;
+  $('wsEstado').textContent = 'conectando…';
+  try { ws = new WebSocket(WSS); } catch (e) { paso('11 · Canal en vivo', 'error', 'No se pudo abrir: ' + e.message); return; }
+  const fin = setTimeout(() => cerrar('fin de la prueba (60 s)'), 60000);
+  function cerrar(motivo) {
+    clearTimeout(fin); clearInterval(pinger); try { ws.close(); } catch (e) {}
+    $('wsEstado').textContent = 'cerrado · ' + motivo;
+    const tot = n.B + n.T + n.Q;
+    paso('11 · Canal en vivo (' + simbolo + ')', !autent ? 'error' : tot ? 'ok' : 'aviso',
+      !autent ? 'No se autenticó: ' + motivo : tot ? `Libro ${n.B} · Operaciones ${n.T} · Puntas ${n.Q} mensajes en 60 s.` : 'Conectó pero no llegaron datos (¿mercado cerrado o activo sin movimiento?).',
+      `auth ${autent ? 'OK' : 'NO'} · B ${n.B} · T ${n.T} · Q ${n.Q} · motivo ${motivo} · ejemplos ${JSON.stringify(ultimo).slice(0, 900)}`);
+  }
+  ws.onopen = () => { $('wsEstado').textContent = 'conectado · autenticando…'; ws.send(JSON.stringify({ action: 'auth_token', token: TOKEN })); };
+  ws.onmessage = ev => {
+    let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+    if (m.type === 'Success' && /Connected/i.test(m.msg) && !autent) {
+      autent = true; $('wsEstado').textContent = 'en vivo ●';
+      ws.send(JSON.stringify({ action: 'subscribe', trades: [simbolo], quotes: [simbolo], order_book: [simbolo] }));
+      pinger = setInterval(() => ws.send(JSON.stringify({ action: 'ping' })), 15000);     // si no, el servidor corta
+      return;
+    }
+    if (m.type === 'B' || m.type === 'T' || m.type === 'Q') {
+      n[m.type]++; ultimo[m.type] = m.msg;
+      $('n' + m.type).textContent = n[m.type];
+      $('wsMsg').textContent = Object.keys(ultimo).map(k => k + ': ' + JSON.stringify(ultimo[k])).join('\n\n');
+    } else if (m.code && m.code >= 400) { ultimo.error = m; cerrar('error ' + m.code + ' ' + (m.msg || '')); }
+  };
+  ws.onerror = () => { if (!autent) cerrar('error de conexión (¿bloqueado por el navegador o la red?)'); };
+  ws.onclose = ev => { if ($('wsEstado').textContent.indexOf('cerrado') < 0) cerrar('el servidor cerró (código ' + ev.code + ')'); };
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   4 · COPIAR INFORME (sin montos ni token)
+   ═══════════════════════════════════════════════════════════════════════════ */
+$('bCopiar').onclick = async () => {
+  try { await navigator.clipboard.writeText($('informe').textContent); $('bCopiar').textContent = '✓ Copiado'; }
+  catch (e) { $('bCopiar').textContent = 'Seleccioná y copiá a mano'; }
+  setTimeout(() => $('bCopiar').textContent = 'Copiar informe', 2000);
+};
+</script>
+</body>
+</html>
