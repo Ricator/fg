@@ -68,6 +68,7 @@
       <div><label>Activo para probar (ticker)</label><input id="sim" value="TLCTD"></div>
       <div><label>Mercado · plazo</label><input id="mer" value="BCBA · T1"></div>
     </div>
+    <label>Puente (dirección de tu Cloudflare Worker)</label><input id="puente" placeholder="https://iol-puente.TU-SUBDOMINIO.workers.dev">
     <label class="chk"><input type="checkbox" id="mostrar"> Mostrar mis montos en pantalla (no van al informe)</label>
     <button class="prim" id="bProbar">Probar todo</button>
   </div>
@@ -94,7 +95,9 @@
 /* ═══════════════════════════════════════════════════════════════════════════
    0 · CONFIGURACIÓN Y AYUDAS
    ═══════════════════════════════════════════════════════════════════════════ */
-const API = 'https://api.iolinversiones.com';                 // REST de la API nueva
+// REST de la API nueva. (1/12) Desde el navegador IOL bloquea el pedido directo (CORS): se pasa por TU puente
+// de Cloudflare. Pegá su dirección en el campo «Puente» (queda recordada en este navegador; no es secreta).
+let API = 'https://api.iolinversiones.com';
 const WSS = 'wss://stream-marketdata.invertironline.com';      // canal en vivo
 const $ = id => document.getElementById(id);
 let TOKEN = null, REFRESH = null;                              // SOLO en memoria (se pierden al cerrar la pestaña)
@@ -144,6 +147,9 @@ $('bProbar').onclick = async () => {
 };
 
 async function probar() {
+  const pu = $('puente').value.trim().replace(/\/+$/, '');
+  if (pu) { API = pu; try { localStorage.setItem('iolPuente', pu); } catch (e) {} }
+  INF.push('Vía: ' + (pu ? 'puente Cloudflare' : 'directo a IOL'));
   const usu = $('usu').value.trim(), cla = $('cla').value;
   const sim = $('sim').value.trim().toUpperCase(), [mer, plazo] = $('mer').value.split('·').map(x => x.trim().toUpperCase());
   if (!usu || !cla) { paso('Ingreso', 'error', 'Faltan usuario o contraseña.'); return; }
@@ -278,6 +284,9 @@ function probarVivo(simbolo) {
   ws.onerror = () => { if (!autent) cerrar('error de conexión (¿bloqueado por el navegador o la red?)'); };
   ws.onclose = ev => { if ($('wsEstado').textContent.indexOf('cerrado') < 0) cerrar('el servidor cerró (código ' + ev.code + ')'); };
 }
+
+/* La dirección del puente se recuerda en este navegador (no es un secreto) */
+try { const g = localStorage.getItem('iolPuente'); if (g) $('puente').value = g; } catch (e) {}
 
 /* ═══════════════════════════════════════════════════════════════════════════
    4 · COPIAR INFORME (sin montos ni token)
